@@ -1,0 +1,172 @@
+# Voxa
+
+Voxa is a local multilingual voice-avatar assistant. The first prototype is:
+
+```text
+microphone -> whisper.cpp -> Ollama /api/chat -> Piper -> Three.js avatar -> speaker
+```
+
+It also includes Trello and Miro connectors so the assistant can inspect project
+boards and the UI can create Trello cards or Miro sticky notes.
+
+## Current Local Model
+
+The stock assistant on this machine uses local Ollama with:
+
+```env
+OLLAMA_API_BASE=http://localhost:11434
+OLLAMA_MODEL=qwen3:8b
+```
+
+`qwen3:8b` is already installed locally and responds in French, so the scaffold
+defaults to that model. You do not need to download `llama3.2` for the first
+prototype unless you want to compare model quality.
+
+## Setup
+
+```bash
+cp .env.example .env
+uv sync --extra dev
+```
+
+Install frontend dependencies:
+
+```bash
+cd frontend
+npm install
+```
+
+### Local voice tools (macOS)
+
+#### 1) Whisper.cpp
+
+```bash
+brew install whisper-cpp
+mkdir -p ~/models/whisper
+curl -L -o ~/models/whisper/ggml-base.bin \
+  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+```
+
+Homebrew has a `whisper-cpp` formula, and it requires GGML model files separately.
+
+#### 2) Piper
+
+```bash
+brew install piper
+mkdir -p ~/models/piper/fr_FR-siwis-medium
+curl -L -o ~/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx \
+  https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx
+curl -L -o ~/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx.json \
+  https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json
+```
+
+The French `fr_FR-siwis-medium` voice has the matching `.onnx.json` config.
+
+Then add these lines to `.env` (replace `YOUR_MAC_USERNAME` with your username, or run the snippet below to append them with `$HOME` resolved):
+
+```env
+WHISPER_MODEL_PATH=/Users/YOUR_MAC_USERNAME/models/whisper/ggml-base.bin
+PIPER_VOICE_PATH=/Users/YOUR_MAC_USERNAME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
+```
+
+```bash
+cat >> .env <<EOF
+WHISPER_MODEL_PATH=$HOME/models/whisper/ggml-base.bin
+PIPER_VOICE_PATH=$HOME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
+EOF
+```
+
+Verify:
+
+```bash
+ls -lh "$HOME/models/whisper/ggml-base.bin"
+ls -lh "$HOME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx"
+ls -lh "$HOME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx.json"
+which whisper-cli || which whisper-cpp
+which piper
+```
+
+Then restart your app/server. `POST /api/voice` should stop returning `424 ToolUnavailable` once those paths resolve.
+
+`ffmpeg` is used to convert browser audio before transcription.
+
+## Trello And Miro
+
+Add credentials to `.env`:
+
+```env
+TRELLO_API_KEY=
+TRELLO_API_TOKEN=
+TRELLO_BOARD_ID=
+TRELLO_DEFAULT_LIST=Inbox
+
+MIRO_ACCESS_TOKEN=
+MIRO_BOARD_ID=
+```
+
+The app reads board state before writes. Trello list and label IDs are resolved
+from the live board instead of being hard-coded.
+
+## Run
+
+Start the backend:
+
+```bash
+make api
+```
+
+Start the frontend in another terminal:
+
+```bash
+make frontend
+```
+
+Open:
+
+```text
+http://127.0.0.1:5173
+```
+
+## Checks
+
+```bash
+make doctor
+make test
+```
+
+`make doctor` does not print secrets. It reports whether Ollama, ffmpeg,
+whisper.cpp, Piper, Trello, and Miro are reachable or configured.
+
+## API
+
+- `GET /api/health`
+- `POST /api/chat`
+- `POST /api/voice`
+- `GET /api/audio/{filename}`
+- `GET /api/trello/board`
+- `GET /api/trello/cards`
+- `POST /api/trello/cards`
+- `GET /api/miro/board`
+- `GET /api/miro/items`
+- `POST /api/miro/sticky-notes`
+
+## Project Structure
+
+```text
+main.py
+src/voxa_app/
+  adapters/
+    miro.py
+    ollama.py
+    stt.py
+    trello.py
+    tts.py
+  core/
+    assistant.py
+    voice_pipeline.py
+  api.py
+  config.py
+frontend/
+scripts/
+tests/
+```
