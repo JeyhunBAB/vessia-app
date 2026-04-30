@@ -1,6 +1,6 @@
-# Voxa
+# Vessia
 
-Voxa is a local multilingual voice-avatar assistant. The first prototype is:
+Vessia is a local multilingual voice-avatar assistant. The first prototype is:
 
 ```text
 microphone -> whisper.cpp -> Ollama /api/chat -> Piper -> Three.js avatar -> speaker
@@ -28,6 +28,9 @@ prototype unless you want to compare model quality.
 cp .env.example .env
 uv sync --extra dev
 ```
+
+App-specific settings use the `VESSIA_*` prefix. Existing local `VOXA_*`
+settings are still accepted as fallbacks so older `.env` files keep working.
 
 Install frontend dependencies:
 
@@ -62,17 +65,35 @@ curl -L -o ~/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx.json \
 
 The French `fr_FR-siwis-medium` voice has the matching `.onnx.json` config.
 
+For English, grab a second voice (e.g. British male):
+
+```bash
+mkdir -p ~/models/piper/en_GB-alan-medium
+curl -L -o ~/models/piper/en_GB-alan-medium/en_GB-alan-medium.onnx \
+  https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx
+curl -L -o ~/models/piper/en_GB-alan-medium/en_GB-alan-medium.onnx.json \
+  https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx.json
+```
+
+Browse [`rhasspy/piper-voices`](https://huggingface.co/rhasspy/piper-voices) for other voices (e.g. `en_US-amy-medium`, `en_US-lessac-medium`, `en_GB-jenny_dioco-medium`). Each voice ships as an `.onnx` plus a matching `.onnx.json`.
+
 Then add these lines to `.env` (replace `YOUR_MAC_USERNAME` with your username, or run the snippet below to append them with `$HOME` resolved):
 
 ```env
 WHISPER_MODEL_PATH=/Users/YOUR_MAC_USERNAME/models/whisper/ggml-base.bin
 PIPER_VOICE_PATH=/Users/YOUR_MAC_USERNAME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
+PIPER_VOICE_PATH_FR=/Users/YOUR_MAC_USERNAME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
+PIPER_VOICE_PATH_EN=/Users/YOUR_MAC_USERNAME/models/piper/en_GB-alan-medium/en_GB-alan-medium.onnx
 ```
+
+`PIPER_VOICE_PATH` is the fallback. `PIPER_VOICE_PATH_<LANG>` (e.g. `PIPER_VOICE_PATH_EN`, `PIPER_VOICE_PATH_FR`) overrides it when the request matches that language code, so the right phonemes are used.
 
 ```bash
 cat >> .env <<EOF
 WHISPER_MODEL_PATH=$HOME/models/whisper/ggml-base.bin
 PIPER_VOICE_PATH=$HOME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
+PIPER_VOICE_PATH_FR=$HOME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
+PIPER_VOICE_PATH_EN=$HOME/models/piper/en_GB-alan-medium/en_GB-alan-medium.onnx
 EOF
 ```
 
@@ -154,7 +175,7 @@ whisper.cpp, Piper, Trello, and Miro are reachable or configured.
 
 ```text
 main.py
-src/voxa_app/
+src/vessia_app/
   adapters/
     miro.py
     ollama.py

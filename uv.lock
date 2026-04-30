@@ -419,7 +419,7 @@ wheels = [
 ]
 
 [[package]]
-name = "voxa-app"
+name = "vessia-app"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

@@ -1,6 +1,6 @@
 # Agent Notes
 
-Voxa is a local multilingual voice-avatar assistant. Keep the app local-first:
+Vessia is a local multilingual voice-avatar assistant. Keep the app local-first:
 speech-to-text through whisper.cpp, reasoning through local Ollama, text-to-speech
 through Piper, and avatar animation in the browser.
 
@@ -83,6 +83,30 @@ Recommended Trello usage:
   linked to the core voice-avatar app or its connectors.
 - Before creating cards, fetch current lists and labels; create missing structure
   only with explicit user intent.
+
+Card lifecycle:
+
+- New tickets land in `Inbox`.
+- When you start work on a card, move it to `Doing` (or leave in `Inbox` for very
+  short tasks).
+- **After a card is implemented, move it to `Review / Ship`** and apply the
+  appropriate label (`Bug`, `Main Feature`, `Tiny AI Tool`, etc.) if it doesn't
+  already have one. Do this immediately when the implementation lands and tests/build
+  pass — do not wait for the user to verify.
+- The user moves cards from `Review / Ship` to `Shipped` after they've manually
+  verified the change. Agents should not move cards into `Shipped` themselves.
+- If a card is rejected during review, the user moves it back to `Inbox` or `Doing`
+  with a comment.
+
+Use the Trello REST API to move a card:
+
+```bash
+curl -sf -X PUT "https://api.trello.com/1/cards/$CARD_ID" \
+  --data-urlencode "idList=$REVIEW_LIST_ID" \
+  --data-urlencode "idLabels=$LABEL_ID" \
+  --data-urlencode "key=$TRELLO_API_KEY" \
+  --data-urlencode "token=$TRELLO_API_TOKEN"
+```
 
 ## Project Work Style
 

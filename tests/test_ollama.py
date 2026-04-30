@@ -3,8 +3,8 @@ import json
 import httpx
 import pytest
 
-from voxa_app.adapters.ollama import OllamaClient
-from voxa_app.config import Settings
+from vessia_app.adapters.ollama import OllamaClient
+from vessia_app.config import Settings
 
 
 class FakeAsyncClient:

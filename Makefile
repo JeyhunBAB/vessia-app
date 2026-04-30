@@ -1,4 +1,4 @@
-.PHONY: setup api kill-api frontend frontend-install frontend-build doctor doctor-strict test help
+.PHONY: setup api appi kill-api frontend frontend-install frontend-build doctor doctor-strict test help
 
 setup: ## Install Python dependencies
 	uv sync --extra dev
@@ -7,7 +7,10 @@ frontend-install: ## Install frontend dependencies
 	cd frontend && npm install
 
 kill-api: ## Kill any process listening on the configured backend port (default 8000)
-	@PORT=$$(grep -E '^VOXA_PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r'); \
+	@PORT=$$(grep -E '^VESSIA_PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r'); \
+	if [ -z "$$PORT" ]; then \
+	  PORT=$$(grep -E '^VOXA_PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r'); \
+	fi; \
 	PORT=$${PORT:-8000}; \
 	PID=$$(lsof -ti:$$PORT -sTCP:LISTEN 2>/dev/null); \
 	if [ -n "$$PID" ]; then \
@@ -18,6 +21,8 @@ kill-api: ## Kill any process listening on the configured backend port (default 
 
 api: kill-api ## Run the FastAPI backend (kills any existing instance first)
 	.venv/bin/python main.py
+
+appi: api ## Alias for api (common typo)
 
 frontend: ## Run the Vite frontend
 	cd frontend && npm run dev

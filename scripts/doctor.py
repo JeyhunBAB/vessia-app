@@ -13,9 +13,9 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from voxa_app.adapters.miro import MiroClient  # noqa: E402
-from voxa_app.adapters.trello import TrelloClient  # noqa: E402
-from voxa_app.config import get_settings  # noqa: E402
+from vessia_app.adapters.miro import MiroClient  # noqa: E402
+from vessia_app.adapters.trello import TrelloClient  # noqa: E402
+from vessia_app.config import get_settings  # noqa: E402
 
 
 def mark(ok: bool, label: str, detail: str = "") -> bool:
@@ -104,7 +104,7 @@ def check_miro() -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Check Voxa local services")
+    parser = argparse.ArgumentParser(description="Check Vessia local services")
     parser.add_argument("--strict", action="store_true", help="Return non-zero when a check fails")
     args = parser.parse_args()
     settings = get_settings()
@@ -114,7 +114,11 @@ def main() -> int:
         check_command("whisper.cpp", settings.whisper_cpp_binary),
         check_model_file("Whisper model file", settings.whisper_model_path),
         check_command("Piper", settings.piper_binary),
-        check_model_file("Piper voice file", settings.piper_voice_path),
+        check_model_file("Piper voice file (default)", settings.piper_voice_path),
+        *[
+            check_model_file(f"Piper voice file ({lang})", path)
+            for lang, path in sorted(settings.piper_voice_overrides().items())
+        ],
         check_ollama(strict_model=True),
         check_trello(),
         check_miro(),

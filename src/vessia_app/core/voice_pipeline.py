@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from voxa_app.adapters.stt import WhisperCppTranscriber
-from voxa_app.adapters.tts import PiperSynthesizer
-from voxa_app.core.assistant import AssistantTurn, VoxaAssistant
+from vessia_app.adapters.stt import WhisperCppTranscriber
+from vessia_app.adapters.tts import PiperSynthesizer, VoiceTuning
+from vessia_app.core.assistant import AssistantTurn, VessiaAssistant
 
 
 @dataclass(frozen=True)
@@ -19,7 +19,7 @@ class VoiceTurn:
 @dataclass
 class VoicePipeline:
     transcriber: WhisperCppTranscriber
-    assistant: VoxaAssistant
+    assistant: VessiaAssistant
     synthesizer: PiperSynthesizer
 
     async def run(
@@ -28,6 +28,7 @@ class VoicePipeline:
         *,
         language: str,
         history: list[dict[str, str]] | None = None,
+        voice_tuning: VoiceTuning | None = None,
     ) -> VoiceTurn:
         transcription = await self.transcriber.transcribe(audio_path, language=language)
         turn: AssistantTurn = await self.assistant.respond(
@@ -35,7 +36,11 @@ class VoicePipeline:
             language=language,
             history=history,
         )
-        speech = await self.synthesizer.synthesize(turn.reply, language=language)
+        speech = await self.synthesizer.synthesize(
+            turn.reply,
+            language=language,
+            tuning=voice_tuning,
+        )
         return VoiceTurn(
             transcript=transcription.text,
             reply=turn.reply,

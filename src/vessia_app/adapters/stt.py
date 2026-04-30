@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from voxa_app.config import Settings
+from vessia_app.config import Settings
 
 
 class ToolUnavailable(RuntimeError):

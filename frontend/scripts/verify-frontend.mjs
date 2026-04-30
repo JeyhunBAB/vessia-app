@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { PNG } from "pngjs";
 
-const url = process.env.VOXA_FRONTEND_URL || "http://127.0.0.1:5173/";
+const url = process.env.VESSIA_FRONTEND_URL || process.env.VOXA_FRONTEND_URL || "http://127.0.0.1:5173/";
 const screenshotDir = resolve(process.cwd(), "../data/screenshots");
 const viewports = [
   { name: "desktop", width: 1440, height: 900 },
@@ -58,11 +58,11 @@ try {
     await page.goto(url, { waitUntil: "networkidle" });
     await page.waitForSelector("canvas", { timeout: 10_000 });
     await page.screenshot({
-      path: resolve(screenshotDir, `voxa-${viewport.name}.png`),
+      path: resolve(screenshotDir, `vessia-${viewport.name}.png`),
       fullPage: true
     });
     const canvasBuffer = await page.locator("canvas").screenshot({
-      path: resolve(screenshotDir, `voxa-${viewport.name}-canvas.png`)
+      path: resolve(screenshotDir, `vessia-${viewport.name}-canvas.png`)
     });
     const stats = imageStats(canvasBuffer);
     if (stats.width < 100 || stats.height < 100 || stats.alphaPixels < 10 || stats.variance < 20) {

@@ -7,6 +7,7 @@ import {
   Plus,
   RefreshCw,
   Send,
+  SlidersHorizontal,
   Square,
   StickyNote,
   Trello,
@@ -22,17 +23,21 @@ type Message = {
 };
 
 type Health = {
+  app?: string;
   ollama?: {
     model: string;
     reachable: boolean;
     model_available: boolean;
   };
   tools?: Record<string, boolean>;
+  voice?: Partial<VoiceControls>;
   connectors?: {
     trello_configured: boolean;
     miro_configured: boolean;
   };
 };
+
+type BackendStatus = "unknown" | "ok" | "offline";
 
 type ApiChatResponse = {
   transcript?: string;
@@ -49,6 +54,123 @@ const languages = [
   { value: "tr", label: "Turkish" }
 ];
 
+type VoiceControls = {
+  speed: number;
+  expressiveness: number;
+  intonation: number;
+  pause: number;
+};
+
+const DEFAULT_VOICE_CONTROLS: VoiceControls = {
+  speed: 1,
+  expressiveness: 0.667,
+  intonation: 0.8,
+  pause: 0.2
+};
+
+const voiceControlDefs: Array<{
+  key: keyof VoiceControls;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+}> = [
+  { key: "speed", label: "Speed", min: 0.85, max: 1.15, step: 0.05 },
+  { key: "expressiveness", label: "Expressiveness", min: 0.35, max: 0.95, step: 0.05 },
+  { key: "intonation", label: "Intonation", min: 0.35, max: 1.0, step: 0.05 },
+  { key: "pause", label: "Pause", min: 0, max: 0.8, step: 0.05 }
+];
+
+const voicePresetDefs: Array<{ name: string; values: VoiceControls }> = [
+  {
+    name: "Calm",
+    values: { speed: 0.9, expressiveness: 0.45, intonation: 0.55, pause: 0.45 }
+  },
+  {
+    name: "Excited",
+    values: { speed: 1.18, expressiveness: 0.95, intonation: 1.15, pause: 0.1 }
+  },
+  {
+    name: "Sad",
+    values: { speed: 0.82, expressiveness: 0.35, intonation: 0.45, pause: 0.55 }
+  },
+  {
+    name: "Storyteller",
+    values: { speed: 0.95, expressiveness: 0.8, intonation: 1.05, pause: 0.35 }
+  }
+];
+
+function normalizeVoiceControls(value: Partial<VoiceControls>): VoiceControls {
+  return {
+    speed:
+      typeof value.speed === "number"
+        ? Math.min(1.15, Math.max(0.85, value.speed))
+        : DEFAULT_VOICE_CONTROLS.speed,
+    expressiveness:
+      typeof value.expressiveness === "number"
+        ? Math.min(0.95, Math.max(0.35, value.expressiveness))
+        : DEFAULT_VOICE_CONTROLS.expressiveness,
+    intonation:
+      typeof value.intonation === "number"
+        ? Math.min(1.0, Math.max(0.35, value.intonation))
+        : DEFAULT_VOICE_CONTROLS.intonation,
+    pause:
+      typeof value.pause === "number"
+        ? Math.min(0.8, Math.max(0, value.pause))
+        : DEFAULT_VOICE_CONTROLS.pause
+  };
+}
+
+function formatVoiceValue(key: keyof VoiceControls, value: number): string {
+  if (key === "speed") return `${value.toFixed(2)}x`;
+  if (key === "pause") return `${value.toFixed(2)}s`;
+  return value.toFixed(2);
+}
+
+type WindowWithWebkitAudioContext = Window & typeof globalThis & {
+  webkitAudioContext?: typeof AudioContext;
+};
+
+function createBrowserAudioContext(): AudioContext | null {
+  const AudioContextCtor =
+    window.AudioContext ?? (window as WindowWithWebkitAudioContext).webkitAudioContext;
+  return AudioContextCtor ? new AudioContextCtor({ latencyHint: "interactive" }) : null;
+}
+
+function formatBackendError(error: unknown): string {
+  if (error instanceof Error) {
+    if (error.message.includes("Failed to fetch")) {
+      return "Backend unavailable";
+    }
+    return error.message || "Backend unavailable";
+  }
+  return "Backend unavailable";
+}
+
+function formatConversationError(error: unknown): string {
+  if (error && typeof error === "object" && "name" in error) {
+    const name = String(error.name || "");
+    if (name === "NotAllowedError") return "Microphone permission denied";
+    if (name === "NotFoundError") return "No microphone found";
+    if (name === "NotReadableError") return "Microphone is busy or unavailable";
+    if (name === "AbortError") return "Microphone access interrupted";
+    if (name === "SecurityError") return "Microphone access is blocked";
+  }
+  if (error instanceof Error) {
+    if (error.message.includes("Failed to fetch")) {
+      return "Backend unavailable";
+    }
+    return error.message || "Conversation failed";
+  }
+  return "Conversation failed";
+}
+
+function voiceControlsMatch(left: VoiceControls, right: VoiceControls): boolean {
+  return (Object.keys(left) as Array<keyof VoiceControls>).every(
+    (key) => Math.abs(left[key] - right[key]) < 0.001
+  );
+}
+
 function Avatar({ amplitude, active }: { amplitude: number; active: boolean }) {
   const groupRef = useRef<THREE.Group>(null);
   const mouthRef = useRef<THREE.Mesh>(null);
@@ -56,10 +178,11 @@ function Avatar({ amplitude, active }: { amplitude: number; active: boolean }) {
   useFrame((state) => {
     if (!groupRef.current || !mouthRef.current) return;
     const pulse = active ? Math.sin(state.clock.elapsedTime * 3) * 0.05 : 0;
+    const mouthAmplitude = active ? amplitude : 0;
     groupRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.8) * 0.12;
     groupRef.current.position.y = pulse;
-    mouthRef.current.scale.y = 0.25 + amplitude * 2.4;
-    mouthRef.current.position.y = -0.48 - amplitude * 0.05;
+    mouthRef.current.scale.y = 0.25 + mouthAmplitude * 2.4;
+    mouthRef.current.position.y = -0.48 - mouthAmplitude * 0.05;
   });
 
   return (
@@ -118,12 +241,16 @@ export default function App() {
   const [isBusy, setIsBusy] = useState(false);
   const [status, setStatus] = useState("Ready");
   const [health, setHealth] = useState<Health>({});
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>("unknown");
+  const [backendDetail, setBackendDetail] = useState("");
+  const [voiceIssue, setVoiceIssue] = useState<string | null>(null);
   const [amplitude, setAmplitude] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [trelloCardName, setTrelloCardName] = useState("");
   const [miroStickyText, setMiroStickyText] = useState("");
   const [boardSummary, setBoardSummary] = useState("");
   const [showTranslation, setShowTranslation] = useState(false);
+  const [voiceControls, setVoiceControls] = useState<VoiceControls>(DEFAULT_VOICE_CONTROLS);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -137,8 +264,15 @@ export default function App() {
   const activeRecorderRef = useRef<MediaRecorder | null>(null);
   const messagesRef = useRef<Message[]>([]);
   const languageRef = useRef(language);
+  const voiceControlsRef = useRef(voiceControls);
+  const voiceControlsEditedRef = useRef(false);
 
   const latestHistory = useMemo(() => messages.slice(-8), [messages]);
+  const activeVoicePreset = voicePresetDefs.find((preset) =>
+    voiceControlsMatch(preset.values, voiceControls)
+  )?.name;
+  const backendAlert = backendStatus === "offline" ? backendDetail || "Backend unavailable" : null;
+  const activeIssue = voiceIssue ?? backendAlert;
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -147,6 +281,10 @@ export default function App() {
   useEffect(() => {
     languageRef.current = language;
   }, [language]);
+
+  useEffect(() => {
+    voiceControlsRef.current = voiceControls;
+  }, [voiceControls]);
 
   useEffect(() => {
     void refreshHealth();
@@ -203,13 +341,38 @@ export default function App() {
     }
   }
 
-  async function refreshHealth() {
+  async function refreshHealth(): Promise<{ ok: boolean; detail: string }> {
     try {
       const response = await fetch(`${API_BASE}/api/health`);
-      setHealth(await response.json());
-    } catch {
+      if (!response.ok) {
+        const detail = await safeError(response);
+        throw new Error(detail || `Health check failed with HTTP ${response.status}`);
+      }
+      const payload = (await response.json()) as Health;
+      setHealth(payload);
+      setBackendStatus(payload.app === "ok" ? "ok" : "offline");
+      setBackendDetail(payload.app === "ok" ? "Backend online" : "Backend unhealthy");
+      if (payload.voice && !voiceControlsEditedRef.current) {
+        setVoiceControls(normalizeVoiceControls(payload.voice));
+      }
+      return { ok: payload.app === "ok", detail: payload.app === "ok" ? "Backend online" : "Backend unhealthy" };
+    } catch (error) {
       setHealth({});
+      setBackendStatus("offline");
+      const detail = formatBackendError(error);
+      setBackendDetail(detail);
+      return { ok: false, detail };
     }
+  }
+
+  function updateVoiceControl(key: keyof VoiceControls, value: number) {
+    voiceControlsEditedRef.current = true;
+    setVoiceControls((current) => ({ ...current, [key]: value }));
+  }
+
+  function applyVoicePreset(values: VoiceControls) {
+    voiceControlsEditedRef.current = true;
+    setVoiceControls(values);
   }
 
   async function startConversation() {
@@ -217,18 +380,42 @@ export default function App() {
     conversationActiveRef.current = true;
     setIsRecording(true);
     setStatus("Listening");
+    setVoiceIssue(null);
 
     let stream: MediaStream | null = null;
     let micCtx: AudioContext | null = null;
+    let nextStatus = "Ready";
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      micStreamRef.current = stream;
-      micCtx = new AudioContext();
+      const backend = await refreshHealth();
+      if (!backend.ok) {
+        throw new Error(backend.detail);
+      }
+
+      micCtx = createBrowserAudioContext();
+      if (!micCtx) throw new Error("Browser audio capture is not supported");
       micContextRef.current = micCtx;
+      await micCtx.resume().catch(() => undefined);
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+      micStreamRef.current = stream;
+      if (micCtx.state !== "running") {
+        await micCtx.resume().catch(() => undefined);
+      }
       const source = micCtx.createMediaStreamSource(stream);
       const analyser = micCtx.createAnalyser();
       analyser.fftSize = 1024;
       source.connect(analyser);
+      const muteTap = micCtx.createGain();
+      muteTap.gain.value = 0;
+      analyser.connect(muteTap);
+      muteTap.connect(micCtx.destination);
 
       while (conversationActiveRef.current) {
         setStatus("Listening");
@@ -243,12 +430,16 @@ export default function App() {
             await playAssistantAudio(audioUrl);
           }
         } catch (error) {
-          setStatus(error instanceof Error ? error.message : "Voice request failed");
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          nextStatus = formatConversationError(error);
+          setVoiceIssue(nextStatus);
+          setStatus(nextStatus);
+          conversationActiveRef.current = false;
         }
       }
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Conversation failed");
+      nextStatus = formatConversationError(error);
+      setVoiceIssue(nextStatus);
+      setStatus(nextStatus);
     } finally {
       conversationActiveRef.current = false;
       activeRecorderRef.current = null;
@@ -257,7 +448,7 @@ export default function App() {
       await micCtx?.close().catch(() => undefined);
       micContextRef.current = null;
       setIsRecording(false);
-      setStatus("Ready");
+      setStatus(nextStatus);
     }
   }
 
@@ -270,6 +461,22 @@ export default function App() {
     }
     const audio = audioRef.current;
     if (audio && !audio.paused) audio.pause();
+    setVoiceIssue(null);
+    setStatus("Ready");
+  }
+
+  async function restartVoiceFlow() {
+    stopConversation();
+    clearAmplitude();
+    setAudioUrl(null);
+    setVoiceIssue(null);
+    const backend = await refreshHealth();
+    if (!backend.ok) {
+      setVoiceIssue(backend.detail);
+      setStatus(backend.detail);
+      return;
+    }
+    await startConversation();
   }
 
   async function captureUntilSilence(
@@ -282,12 +489,18 @@ export default function App() {
       const chunks: Blob[] = [];
       const buffer = new Uint8Array(analyser.fftSize);
       const SILENCE_MS = 3000;
-      const SPEECH_RMS = 0.02;
-      const MIN_SPEECH_MS = 500;
+      // Browser mic capture can land closer to ~0.015-0.035 RMS on quieter
+      // laptop setups, so keep the gate low and require sustained speech.
+      const SPEECH_RMS = 0.015;
+      const MIN_SPEECH_MS = 1000;
+      const PRE_SPEECH_RESET_MS = 1200;
       const NO_SPEECH_RESET_MS = 30000;
       const MAX_UTTERANCE_MS = 60000;
       let speechMs = 0;
       let silenceStart = 0;
+      let preSpeechSilenceMs = 0;
+      let peakRms = 0;
+      let noSignalHintShown = false;
       let raf = 0;
       let lastTickAt = performance.now();
       const startedAt = performance.now();
@@ -298,6 +511,7 @@ export default function App() {
       recorder.onstop = () => {
         cancelAnimationFrame(raf);
         if (activeRecorderRef.current === recorder) activeRecorderRef.current = null;
+        setAmplitude(0);
         if (!conversationActiveRef.current || speechMs < MIN_SPEECH_MS) {
           resolve(null);
         } else {
@@ -328,19 +542,36 @@ export default function App() {
           sumSquares += v * v;
         }
         const rms = Math.sqrt(sumSquares / buffer.length);
+        peakRms = Math.max(peakRms, rms);
+        setAmplitude(Math.min(1, rms / 0.05));
         if (rms > SPEECH_RMS) {
+          if (noSignalHintShown) {
+            noSignalHintShown = false;
+            setStatus("Listening");
+          }
           speechMs += dt;
           silenceStart = 0;
+          preSpeechSilenceMs = 0;
         } else if (speechMs >= MIN_SPEECH_MS) {
           if (silenceStart === 0) silenceStart = now;
           if (now - silenceStart >= SILENCE_MS) {
             stopRecorder();
             return;
           }
+        } else if (speechMs > 0) {
+          preSpeechSilenceMs += dt;
+          if (preSpeechSilenceMs >= PRE_SPEECH_RESET_MS) {
+            speechMs = 0;
+            preSpeechSilenceMs = 0;
+          }
         }
         if (speechMs < MIN_SPEECH_MS && now - startedAt > NO_SPEECH_RESET_MS) {
           stopRecorder();
           return;
+        }
+        if (!noSignalHintShown && speechMs < MIN_SPEECH_MS && now - startedAt > 4000 && peakRms < SPEECH_RMS) {
+          noSignalHintShown = true;
+          setStatus("No mic signal detected");
         }
         if (speechMs >= MIN_SPEECH_MS && now - startedAt > MAX_UTTERANCE_MS) {
           stopRecorder();
@@ -359,6 +590,10 @@ export default function App() {
     form.append("audio", blob, "voice.webm");
     form.append("language", languageRef.current);
     form.append("history_json", JSON.stringify(messagesRef.current.slice(-8)));
+    form.append("voice_speed", String(voiceControlsRef.current.speed));
+    form.append("voice_expressiveness", String(voiceControlsRef.current.expressiveness));
+    form.append("voice_intonation", String(voiceControlsRef.current.intonation));
+    form.append("voice_pause", String(voiceControlsRef.current.pause));
     const response = await fetch(`${API_BASE}/api/voice`, { method: "POST", body: form });
     if (!response.ok) {
       const detail = await safeError(response);
@@ -379,6 +614,8 @@ export default function App() {
     if (!audio) return;
     setStatus("Speaking");
     setAudioUrl(audioUrl);
+    audio.src = audioUrl;
+    audio.load();
     micStreamRef.current?.getAudioTracks().forEach((track) => {
       track.enabled = false;
     });
@@ -419,7 +656,11 @@ export default function App() {
         body: JSON.stringify({
           message,
           language,
-          history: latestHistory
+          history: latestHistory,
+          voice_speed: voiceControlsRef.current.speed,
+          voice_expressiveness: voiceControlsRef.current.expressiveness,
+          voice_intonation: voiceControlsRef.current.intonation,
+          voice_pause: voiceControlsRef.current.pause
         })
       });
       await handleAssistantResponse(response, message);
@@ -447,10 +688,8 @@ export default function App() {
     setStatus("Speaking");
     if (payload.audio_url) {
       const nextAudioUrl = `${API_BASE}${payload.audio_url}`;
-      setAudioUrl(nextAudioUrl);
-      window.setTimeout(() => {
-        void audioRef.current?.play();
-      }, 80);
+      await playAssistantAudio(nextAudioUrl);
+      if (!conversationActiveRef.current) setStatus("Ready");
     } else {
       setStatus("Ready");
     }
@@ -573,10 +812,16 @@ export default function App() {
     <main className="app-shell">
       <header className="topbar">
         <div>
-          <h1>Voxa</h1>
-          <p>Local voice assistant with Ollama, Trello, Miro, and avatar playback.</p>
+          <h1>Vessia</h1>
+          <p>A vessel for thoughts and conversations.</p>
         </div>
         <div className="health-strip">
+          <span
+            className={backendStatus === "ok" ? "ok" : backendStatus === "offline" ? "warn" : "neutral"}
+            title={backendDetail || "Checking backend"}
+          >
+            <CheckCircle2 size={16} /> {backendStatus === "offline" ? "Backend offline" : "Backend"}
+          </span>
           <span className={health.ollama?.model_available ? "ok" : "warn"}>
             <CheckCircle2 size={16} /> {health.ollama?.model || "Ollama"}
           </span>
@@ -617,9 +862,64 @@ export default function App() {
             <button className="ghost icon-button" onClick={refreshHealth} title="Refresh health">
               <RefreshCw size={18} />
             </button>
-            <span className="status-pill">
+            <span className={`status-pill${activeIssue ? " warn" : ""}`}>
               {isBusy && <Loader2 size={16} className="spin" />} {status}
             </span>
+          </div>
+          {activeIssue && !isRecording && (
+            <div className="voice-alert" role="status" aria-live="polite">
+              <span>{activeIssue}</span>
+              <button
+                className="ghost icon-button"
+                onClick={() => void restartVoiceFlow()}
+                disabled={isBusy}
+                title="Restart voice flow"
+              >
+                <RefreshCw size={18} />
+                <span>Restart</span>
+              </button>
+            </div>
+          )}
+          <div className="voice-tuning" aria-label="Voice controls">
+            <div className="voice-tuning-head">
+              <div className="voice-tuning-title">
+                <SlidersHorizontal size={18} />
+                <span>Voice</span>
+              </div>
+              <div className="voice-presets" aria-label="Voice presets">
+                {voicePresetDefs.map((preset) => (
+                  <button
+                    type="button"
+                    className={preset.name === activeVoicePreset ? "selected" : ""}
+                    aria-pressed={preset.name === activeVoicePreset}
+                    onClick={() => applyVoicePreset(preset.values)}
+                    key={preset.name}
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="voice-slider-grid">
+              {voiceControlDefs.map((item) => (
+                <label className="voice-slider" key={item.key}>
+                  <span className="voice-slider-label">
+                    <span>{item.label}</span>
+                    <output>{formatVoiceValue(item.key, voiceControls[item.key])}</output>
+                  </span>
+                  <input
+                    type="range"
+                    min={item.min}
+                    max={item.max}
+                    step={item.step}
+                    value={voiceControls[item.key]}
+                    onChange={(event) =>
+                      updateVoiceControl(item.key, Number(event.currentTarget.value))
+                    }
+                  />
+                </label>
+              ))}
+            </div>
           </div>
           <audio
             ref={audioRef}
@@ -654,7 +954,7 @@ export default function App() {
             <input
               value={text}
               onChange={(event) => setText(event.target.value)}
-              placeholder="Ask Voxa or mention Trello/Miro..."
+              placeholder="Ask Vessia or mention Trello/Miro..."
             />
             <button className="primary square-button" type="submit" disabled={isBusy || isRecording || !text.trim()} title="Send">
               <Send size={20} />

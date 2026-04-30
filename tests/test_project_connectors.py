@@ -1,7 +1,7 @@
 import pytest
 
-from voxa_app.adapters.trello import TrelloClient, TrelloError
-from voxa_app.config import Settings
+from vessia_app.adapters.trello import TrelloClient, TrelloError
+from vessia_app.config import Settings
 
 
 def test_trello_requires_configuration():

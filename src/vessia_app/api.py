@@ -12,14 +12,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from voxa_app.adapters.miro import MiroClient
-from voxa_app.adapters.ollama import OllamaClient
-from voxa_app.adapters.stt import ToolUnavailable, WhisperCppTranscriber
-from voxa_app.adapters.trello import TrelloClient
-from voxa_app.adapters.tts import PiperSynthesizer
-from voxa_app.config import Settings, get_settings
-from voxa_app.core.assistant import LANGUAGE_NAMES, VoxaAssistant, strip_markdown
-from voxa_app.core.voice_pipeline import VoicePipeline
+from vessia_app.adapters.miro import MiroClient
+from vessia_app.adapters.ollama import OllamaClient
+from vessia_app.adapters.stt import ToolUnavailable, WhisperCppTranscriber
+from vessia_app.adapters.trello import TrelloClient
+from vessia_app.adapters.tts import PiperSynthesizer, VoiceTuning
+from vessia_app.adapters.web_search import WebSearchClient
+from vessia_app.config import Settings, get_settings
+from vessia_app.core.assistant import LANGUAGE_NAMES, VessiaAssistant, strip_emojis, strip_markdown
+from vessia_app.core.voice_pipeline import VoicePipeline
 
 
 class ChatMessage(BaseModel):
@@ -31,10 +32,15 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     language: str | None = None
     history: list[ChatMessage] = Field(default_factory=list)
+    voice_speed: float | None = None
+    voice_expressiveness: float | None = None
+    voice_intonation: float | None = None
+    voice_pause: float | None = None
 
 
 class ChatResponse(BaseModel):
     reply: str
+    audio_url: str | None = None
     actions: list[dict] = Field(default_factory=list)
 
 
@@ -69,7 +75,7 @@ class MiroStickyRequest(BaseModel):
 def build_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(
-        title="Voxa",
+        title="Vessia",
         description="Local multilingual voice-avatar assistant",
         version="0.1.0",
     )
@@ -84,7 +90,8 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     ollama = OllamaClient(settings)
     trello = TrelloClient(settings)
     miro = MiroClient(settings)
-    assistant = VoxaAssistant(settings, ollama, trello, miro)
+    web_search = WebSearchClient(settings)
+    assistant = VessiaAssistant(settings, ollama, trello, miro, web_search)
     pipeline = VoicePipeline(
         transcriber=WhisperCppTranscriber(settings),
         assistant=assistant,
@@ -124,7 +131,9 @@ def build_app(settings: Settings | None = None) -> FastAPI:
                 "whisper_model_configured": bool(settings.whisper_model_path),
                 "piper": bool(shutil.which(settings.piper_binary)),
                 "piper_voice_configured": bool(settings.piper_voice_path),
+                "web_search": settings.web_search_enabled,
             },
+            "voice": _voice_defaults(settings),
             "connectors": {
                 "trello_configured": trello.is_configured,
                 "miro_configured": miro.is_configured,
@@ -139,7 +148,23 @@ def build_app(settings: Settings | None = None) -> FastAPI:
                 language=request.language,
                 history=[item.model_dump() for item in request.history],
             )
-            return ChatResponse(reply=turn.reply, actions=turn.actions)
+            speech = await pipeline.synthesizer.synthesize(
+                turn.reply,
+                language=request.language,
+                tuning=_voice_tuning_from_controls(
+                    speed=request.voice_speed,
+                    expressiveness=request.voice_expressiveness,
+                    intonation=request.voice_intonation,
+                    pause=request.voice_pause,
+                ),
+            )
+            return ChatResponse(
+                reply=turn.reply,
+                audio_url=f"/api/audio/{speech.audio_path.name}",
+                actions=turn.actions,
+            )
+        except ToolUnavailable as exc:
+            raise HTTPException(status_code=424, detail=str(exc)) from exc
         except Exception as exc:  # noqa: BLE001 - converted to API error
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -148,11 +173,26 @@ def build_app(settings: Settings | None = None) -> FastAPI:
         audio: UploadFile = File(...),
         language: str = Form(default=settings.default_language),
         history_json: str = Form(default="[]"),
+        voice_speed: float | None = Form(default=None),
+        voice_expressiveness: float | None = Form(default=None),
+        voice_intonation: float | None = Form(default=None),
+        voice_pause: float | None = Form(default=None),
     ) -> VoiceResponse:
         upload_path = await _save_upload(settings.upload_dir, audio)
         history = _parse_history(history_json)
+        voice_tuning = _voice_tuning_from_controls(
+            speed=voice_speed,
+            expressiveness=voice_expressiveness,
+            intonation=voice_intonation,
+            pause=voice_pause,
+        )
         try:
-            turn = await pipeline.run(upload_path, language=language, history=history)
+            turn = await pipeline.run(
+                upload_path,
+                language=language,
+                history=history,
+                voice_tuning=voice_tuning,
+            )
         except ToolUnavailable as exc:
             raise HTTPException(status_code=424, detail=str(exc)) from exc
         except Exception as exc:  # noqa: BLE001 - converted to API error
@@ -188,7 +228,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
         ]
         try:
             translation = await ollama.chat(messages, max_tokens=settings.speech_reply_max_chars)
-            return TranslateResponse(translation=strip_markdown(translation))
+            return TranslateResponse(translation=strip_emojis(strip_markdown(translation)))
         except Exception as exc:  # noqa: BLE001 - converted to API error
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -274,13 +314,43 @@ def _parse_history(raw: str) -> list[dict[str, str]]:
     return history
 
 
+def _voice_defaults(settings: Settings) -> dict[str, float]:
+    length_scale = settings.piper_length_scale if settings.piper_length_scale > 0 else 1.0
+    noise_scale = settings.piper_noise_scale if settings.piper_noise_scale > 0 else 0.667
+    noise_w_scale = settings.piper_noise_w_scale if settings.piper_noise_w_scale > 0 else 0.8
+    sentence_silence = (
+        settings.piper_sentence_silence if settings.piper_sentence_silence > 0 else 0.2
+    )
+    return {
+        "speed": round(1 / length_scale, 2),
+        "expressiveness": round(noise_scale, 3),
+        "intonation": round(noise_w_scale, 3),
+        "pause": round(sentence_silence, 2),
+    }
+
+
+def _voice_tuning_from_controls(
+    *,
+    speed: float | None = None,
+    expressiveness: float | None = None,
+    intonation: float | None = None,
+    pause: float | None = None,
+) -> VoiceTuning:
+    return VoiceTuning.from_controls(
+        speed=speed,
+        expressiveness=expressiveness,
+        intonation=intonation,
+        pause=pause,
+    )
+
+
 app = build_app()
 
 
 def main() -> None:
     settings = get_settings()
     uvicorn.run(
-        "voxa_app.api:app",
+        "vessia_app.api:app",
         host=settings.host,
         port=settings.port,
         reload=settings.debug,

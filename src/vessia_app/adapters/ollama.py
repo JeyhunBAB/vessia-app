@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from voxa_app.config import Settings
+from vessia_app.config import Settings
 
 
 class OllamaError(RuntimeError):

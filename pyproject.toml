@@ -1,5 +1,5 @@
 [project]
-name = "voxa-app"
+name = "vessia-app"
 version = "0.1.0"
 description = "Local multilingual voice-avatar assistant with Ollama, Whisper, Piper, Trello, and Miro"
 readme = "README.md"
@@ -20,7 +20,7 @@ dev = [
 ]
 
 [project.scripts]
-voxa-app = "voxa_app.api:main"
+vessia-app = "vessia_app.api:main"
 
 [tool.uv]
 
@@ -34,4 +34,4 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/voxa_app"]
+packages = ["src/vessia_app"]
