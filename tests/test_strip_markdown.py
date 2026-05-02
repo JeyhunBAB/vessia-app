@@ -1,4 +1,4 @@
-from vessia_app.core.assistant import strip_emojis, strip_markdown
+from vessia_app.core.assistant import sanitize_spoken_text, strip_emojis, strip_markdown
 
 
 def test_removes_double_asterisk_bold():
@@ -68,3 +68,15 @@ def test_strip_emojis_keeps_plain_text():
 
 def test_strip_emojis_collapses_double_spaces():
     assert strip_emojis("hi 😀  there") == "hi there"
+
+
+def test_sanitize_spoken_text_strips_cjk_for_supported_language():
+    assert sanitize_spoken_text("Did you do anything特别 yesterday?", "en") == "Did you do anything yesterday?"
+
+
+def test_sanitize_spoken_text_keeps_non_cjk_text_for_supported_language():
+    assert sanitize_spoken_text("Ça va très bien.", "fr") == "Ça va très bien."
+
+
+def test_sanitize_spoken_text_leaves_unknown_language_unchanged():
+    assert sanitize_spoken_text("你好", "zh") == "你好"

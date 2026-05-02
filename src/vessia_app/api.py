@@ -19,7 +19,7 @@ from vessia_app.adapters.trello import TrelloClient
 from vessia_app.adapters.tts import PiperSynthesizer, VoiceTuning
 from vessia_app.adapters.web_search import WebSearchClient
 from vessia_app.config import Settings, get_settings
-from vessia_app.core.assistant import LANGUAGE_NAMES, VessiaAssistant, strip_emojis, strip_markdown
+from vessia_app.core.assistant import LANGUAGE_NAMES, VessiaAssistant, sanitize_spoken_text
 from vessia_app.core.voice_pipeline import VoicePipeline
 
 
@@ -228,7 +228,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
         ]
         try:
             translation = await ollama.chat(messages, max_tokens=settings.speech_reply_max_chars)
-            return TranslateResponse(translation=strip_emojis(strip_markdown(translation)))
+            return TranslateResponse(translation=sanitize_spoken_text(translation, request.target_language))
         except Exception as exc:  # noqa: BLE001 - converted to API error
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 

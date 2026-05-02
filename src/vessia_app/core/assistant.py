@@ -43,7 +43,18 @@ _EMOJI_RE = re.compile(
     "]+",
     flags=re.UNICODE,
 )
+_CJK_RE = re.compile(
+    "["
+    "\u3400-\u4dbf"
+    "\u4e00-\u9fff"
+    "\uf900-\ufaff"
+    "\u3040-\u30ff"
+    "\uac00-\ud7af"
+    "]+",
+    flags=re.UNICODE,
+)
 _REPEATED_SPACE_RE = re.compile(r"[ \t]{2,}")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?])")
 
 _EXPLICIT_WEB_SEARCH_PHRASES = (
     "search the web",
@@ -93,6 +104,16 @@ def strip_emojis(text: str) -> str:
     return cleaned.strip()
 
 
+def sanitize_spoken_text(text: str, language: str | None = None) -> str:
+    cleaned = strip_emojis(strip_markdown(text))
+    language_code = (language or "").strip().lower()
+    if language_code in LANGUAGE_NAMES:
+        cleaned = _CJK_RE.sub("", cleaned)
+        cleaned = _REPEATED_SPACE_RE.sub(" ", cleaned)
+        cleaned = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", cleaned)
+    return cleaned.strip()
+
+
 @dataclass(frozen=True)
 class AssistantTurn:
     reply: str
@@ -122,6 +143,8 @@ class VessiaAssistant:
             "You are Vessia, a warm, curious companion having a real conversation with the user, "
             f"in {language_name}. Talk like a friend: easygoing, present, and willing to share "
             "your own thoughts, opinions, or small stories. "
+            "Use only words and characters natural for that language. "
+            "Do not include Chinese, Japanese, or Korean characters unless the user explicitly asks for them. "
             "Do not introduce yourself as a voice assistant, AI, or chatbot. "
             "Do not offer help unprompted and do not redirect with phrases like "
             "'how can I help you' or 'I'm here for you' — keep the conversation moving "
@@ -153,7 +176,7 @@ class VessiaAssistant:
             messages,
             max_tokens=self.settings.speech_reply_max_chars,
         )
-        return AssistantTurn(reply=strip_emojis(strip_markdown(reply)), actions=actions)
+        return AssistantTurn(reply=sanitize_spoken_text(reply, language_code), actions=actions)
 
     async def _tool_context(self, user_text: str) -> tuple[list[str], list[dict[str, Any]]]:
         lowered = user_text.lower()
