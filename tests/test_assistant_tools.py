@@ -59,3 +59,37 @@ async def test_assistant_uses_live_web_context_for_web_queries():
     assert "Live web search for 'weather in Paris today' returned 1 result(s):" in fake_ollama.calls[0][0]["content"]
     assert "Paris weather today. URL: https://example.com/paris-weather. Snippet: Light rain with a high of 18C." in fake_ollama.calls[0][0]["content"]
     assert turn.actions == [{"type": "web.search", "ok": True, "query": "weather in Paris today", "result_count": 1}]
+
+
+@pytest.mark.asyncio
+async def test_assistant_uses_live_web_context_for_check_online_queries():
+    fake_ollama = FakeOllamaClient()
+    fake_web_search = FakeWebSearchClient(
+        [
+            SearchResult(
+                title="Hugging Face leadership",
+                url="https://example.com/hf-ceo",
+                snippet="Clément Delangue is the CEO of Hugging Face.",
+            )
+        ]
+    )
+
+    assistant = VessiaAssistant(Settings(), fake_ollama, None, None, fake_web_search)
+    turn = await assistant.respond("Can you check online who is the CEO of Hugging Face?")
+
+    assert fake_web_search.queries == [("who is the CEO of Hugging Face?", 3)]
+    assert "Live web search for 'who is the CEO of Hugging Face?' returned 1 result(s):" in fake_ollama.calls[0][0]["content"]
+    assert turn.actions == [{"type": "web.search", "ok": True, "query": "who is the CEO of Hugging Face?", "result_count": 1}]
+
+
+@pytest.mark.asyncio
+async def test_assistant_prompt_discourages_canned_reassurance_and_verbatim_repetition():
+    fake_ollama = FakeOllamaClient()
+
+    assistant = VessiaAssistant(Settings(), fake_ollama, None, None)
+    await assistant.respond("Can you repeat what you just said?")
+
+    system_prompt = fake_ollama.calls[0][0]["content"]
+    assert "Avoid canned reassurance, therapy-speak, and motivational filler" in system_prompt
+    assert "Do not repeat the same compliment, recommendation, or sentence pattern across nearby turns." in system_prompt
+    assert "If the user asks you to repeat yourself, restate the idea more simply or briefly" in system_prompt
