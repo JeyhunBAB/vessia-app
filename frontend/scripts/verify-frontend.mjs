@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { PNG } from "pngjs";
 
-const url = process.env.VESSIA_FRONTEND_URL || process.env.VOXA_FRONTEND_URL || "http://127.0.0.1:5173/";
+const url = process.env.VESSIA_FRONTEND_URL || "http://127.0.0.1:5173/";
 const screenshotDir = resolve(process.cwd(), "../data/screenshots");
 const viewports = [
   { name: "desktop", width: 1440, height: 900 },

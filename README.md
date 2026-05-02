@@ -29,8 +29,8 @@ cp .env.example .env
 uv sync --extra dev
 ```
 
-App-specific settings use the `VESSIA_*` prefix. Existing local `VOXA_*`
-settings are still accepted as fallbacks so older `.env` files keep working.
+App-specific settings use the `VESSIA_*` prefix. Rename any older local `.env`
+variables to match before running the app.
 
 Install frontend dependencies:
 

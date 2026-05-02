@@ -8,9 +8,6 @@ frontend-install: ## Install frontend dependencies
 
 kill-api: ## Kill any process listening on the configured backend port (default 8000)
 	@PORT=$$(grep -E '^VESSIA_PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r'); \
-	if [ -z "$$PORT" ]; then \
-	  PORT=$$(grep -E '^VOXA_PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r'); \
-	fi; \
 	PORT=$${PORT:-8000}; \
 	PID=$$(lsof -ti:$$PORT -sTCP:LISTEN 2>/dev/null); \
 	if [ -n "$$PID" ]; then \

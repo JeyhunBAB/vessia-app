@@ -11,11 +11,9 @@ def test_settings_reads_environment_when_created(monkeypatch):
     assert settings.default_language == "fr"
 
 
-def test_settings_reads_legacy_voxa_environment(monkeypatch):
-    monkeypatch.delenv("VESSIA_DEFAULT_LANGUAGE", raising=False)
-    monkeypatch.setenv("VOXA_DEFAULT_LANGUAGE", "az")
-    monkeypatch.delenv("VESSIA_PORT", raising=False)
-    monkeypatch.setenv("VOXA_PORT", "8123")
+def test_settings_reads_vessia_environment(monkeypatch):
+    monkeypatch.setenv("VESSIA_DEFAULT_LANGUAGE", "az")
+    monkeypatch.setenv("VESSIA_PORT", "8123")
 
     settings = Settings()
 

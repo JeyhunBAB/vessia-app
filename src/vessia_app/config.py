@@ -63,8 +63,8 @@ class Settings:
     upload_dir: Path = UPLOAD_DIR
     speech_dir: Path = SPEECH_DIR
 
-    host: str = field(default_factory=lambda: _env("VESSIA_HOST", "127.0.0.1", "VOXA_HOST"))
-    port: int = field(default_factory=lambda: _int_env("VESSIA_PORT", 8000, "VOXA_PORT"))
+    host: str = field(default_factory=lambda: _env("VESSIA_HOST", "127.0.0.1"))
+    port: int = field(default_factory=lambda: _int_env("VESSIA_PORT", 8000))
     allowed_origins: tuple[str, ...] = field(
         default_factory=lambda: _csv_env(
             "VESSIA_ALLOWED_ORIGINS",
@@ -74,17 +74,15 @@ class Settings:
                 "http://localhost:4173",
                 "http://127.0.0.1:4173",
             ),
-            "VOXA_ALLOWED_ORIGINS",
         )
     )
     default_language: str = field(
-        default_factory=lambda: _env("VESSIA_DEFAULT_LANGUAGE", "fr", "VOXA_DEFAULT_LANGUAGE")
+        default_factory=lambda: _env("VESSIA_DEFAULT_LANGUAGE", "fr")
     )
     speech_reply_max_chars: int = field(
         default_factory=lambda: _int_env(
             "VESSIA_SPEECH_REPLY_MAX_CHARS",
             800,
-            "VOXA_SPEECH_REPLY_MAX_CHARS",
         )
     )
 
@@ -92,7 +90,7 @@ class Settings:
         default_factory=lambda: os.getenv("OLLAMA_API_BASE", "http://localhost:11434").rstrip("/")
     )
     ollama_model: str = field(
-        default_factory=lambda: _env("OLLAMA_MODEL", "qwen3:8b", "VESSIA_OLLAMA_MODEL", "VOXA_OLLAMA_MODEL")
+        default_factory=lambda: _env("OLLAMA_MODEL", "qwen3:8b", "VESSIA_OLLAMA_MODEL")
     )
     ollama_timeout_seconds: float = field(
         default_factory=lambda: _float_env("OLLAMA_TIMEOUT_SECONDS", 90)
@@ -161,7 +159,7 @@ class Settings:
     miro_access_token: str = field(default_factory=lambda: os.getenv("MIRO_ACCESS_TOKEN", ""))
     miro_board_id: str = field(default_factory=lambda: os.getenv("MIRO_BOARD_ID", ""))
 
-    debug: bool = field(default_factory=lambda: _bool_env("VESSIA_DEBUG", False, "VOXA_DEBUG"))
+    debug: bool = field(default_factory=lambda: _bool_env("VESSIA_DEBUG", False))
 
     def ensure_dirs(self) -> None:
         self.upload_dir.mkdir(parents=True, exist_ok=True)
