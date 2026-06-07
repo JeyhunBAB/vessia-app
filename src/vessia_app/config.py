@@ -53,6 +53,11 @@ DATA_DIR = PROJECT_ROOT / "data"
 AUDIO_DIR = DATA_DIR / "audio"
 UPLOAD_DIR = AUDIO_DIR / "uploads"
 SPEECH_DIR = AUDIO_DIR / "speech"
+ENGLISH_VOICE_OPTIONS = (
+    ("alan", "Alan", "Current male voice"),
+    ("jenny", "Jenny", "Soft female British voice"),
+    ("amy", "Amy", "Warm female American voice"),
+)
 
 
 @dataclass(frozen=True)
@@ -136,13 +141,37 @@ class Settings:
         )
     )
 
-    def piper_voice_for(self, language: str | None) -> str:
+    def piper_voice_for(self, language: str | None, variant: str | None = None) -> str:
         code = (language or self.default_language).strip().lower()
         if code:
+            normalized_variant = _normalize_voice_variant(variant)
+            if normalized_variant:
+                override = self._piper_voice_variant_path(code, normalized_variant)
+                if override:
+                    return override
+                return ""
             override = os.getenv(f"PIPER_VOICE_PATH_{code.upper()}", "").strip()
             if override:
                 return override
         return self.piper_voice_path
+
+    def piper_voice_options(self, language: str | None) -> list[dict[str, str | bool]]:
+        code = (language or self.default_language).strip().lower()
+        if code != "en":
+            return []
+
+        options: list[dict[str, str | bool]] = []
+        for option_id, label, description in ENGLISH_VOICE_OPTIONS:
+            path = self._piper_voice_variant_path(code, option_id)
+            options.append(
+                {
+                    "id": option_id,
+                    "label": label,
+                    "description": description,
+                    "available": bool(path and Path(path).expanduser().exists()),
+                }
+            )
+        return options
 
     def piper_voice_overrides(self) -> dict[str, str]:
         overrides: dict[str, str] = {}
@@ -150,6 +179,16 @@ class Settings:
             if key.startswith("PIPER_VOICE_PATH_") and value.strip():
                 overrides[key[len("PIPER_VOICE_PATH_"):].lower()] = value.strip()
         return overrides
+
+    def _piper_voice_variant_path(self, language_code: str, variant: str) -> str:
+        env_names = [f"PIPER_VOICE_PATH_{language_code.upper()}_{variant.upper()}"]
+        if language_code == "en" and variant == "alan":
+            env_names.append("PIPER_VOICE_PATH_EN")
+        for env_name in env_names:
+            override = os.getenv(env_name, "").strip()
+            if override:
+                return override
+        return ""
 
     trello_api_key: str = field(default_factory=lambda: os.getenv("TRELLO_API_KEY", ""))
     trello_api_token: str = field(default_factory=lambda: os.getenv("TRELLO_API_TOKEN", ""))
@@ -171,3 +210,9 @@ def get_settings() -> Settings:
     settings = Settings()
     settings.ensure_dirs()
     return settings
+
+
+def _normalize_voice_variant(value: str | None) -> str:
+    if not value:
+        return ""
+    return value.strip().lower().replace("-", "_").replace(" ", "_")

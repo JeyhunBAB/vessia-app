@@ -34,3 +34,42 @@ def test_settings_creates_audio_directories(tmp_path):
 
     assert settings.upload_dir.exists()
     assert settings.speech_dir.exists()
+
+
+def test_settings_resolves_english_voice_variants(monkeypatch, tmp_path):
+    alan = tmp_path / "en_GB-alan-medium.onnx"
+    jenny = tmp_path / "en_GB-jenny_dioco-medium.onnx"
+    amy = tmp_path / "en_US-amy-medium.onnx"
+    alan.touch()
+    jenny.touch()
+    amy.touch()
+
+    monkeypatch.setenv("PIPER_VOICE_PATH_EN", str(alan))
+    monkeypatch.setenv("PIPER_VOICE_PATH_EN_JENNY", str(jenny))
+    monkeypatch.setenv("PIPER_VOICE_PATH_EN_AMY", str(amy))
+
+    settings = Settings()
+
+    assert settings.piper_voice_for("en", "alan") == str(alan)
+    assert settings.piper_voice_for("en", "jenny") == str(jenny)
+    assert settings.piper_voice_for("en", "amy") == str(amy)
+    assert settings.piper_voice_options("en") == [
+        {
+            "id": "alan",
+            "label": "Alan",
+            "description": "Current male voice",
+            "available": True,
+        },
+        {
+            "id": "jenny",
+            "label": "Jenny",
+            "description": "Soft female British voice",
+            "available": True,
+        },
+        {
+            "id": "amy",
+            "label": "Amy",
+            "description": "Warm female American voice",
+            "available": True,
+        },
+    ]

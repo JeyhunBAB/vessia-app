@@ -27,6 +27,8 @@ class VoicePipeline:
         audio_path: Path,
         *,
         language: str,
+        french_tutor_mode: bool | None = None,
+        voice_variant: str | None = None,
         history: list[dict[str, str]] | None = None,
         voice_tuning: VoiceTuning | None = None,
     ) -> VoiceTurn:
@@ -34,11 +36,13 @@ class VoicePipeline:
         turn: AssistantTurn = await self.assistant.respond(
             transcription.text,
             language=language,
+            french_tutor_mode=french_tutor_mode,
             history=history,
         )
         speech = await self.synthesizer.synthesize(
             turn.reply,
             language=language,
+            voice_variant=voice_variant,
             tuning=voice_tuning,
         )
         return VoiceTurn(

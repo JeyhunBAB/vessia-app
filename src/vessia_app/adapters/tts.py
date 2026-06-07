@@ -71,9 +71,10 @@ class PiperSynthesizer:
         text: str,
         *,
         language: str | None = None,
+        voice_variant: str | None = None,
         tuning: VoiceTuning | None = None,
     ) -> SpeechResult:
-        voice_path = self._resolve_voice(language)
+        voice_path = self._resolve_voice(language, voice_variant)
         output_path = self.settings.speech_dir / f"{uuid.uuid4().hex}.wav"
         tuning = tuning or VoiceTuning()
 
@@ -143,14 +144,15 @@ class PiperSynthesizer:
         if value > 0 or (allow_zero and override is not None and value >= 0):
             cmd.extend([flag, str(value)])
 
-    def _resolve_voice(self, language: str | None) -> str:
+    def _resolve_voice(self, language: str | None, voice_variant: str | None = None) -> str:
         if not shutil.which(self.settings.piper_binary):
             raise ToolUnavailable(f"Missing Piper binary: {self.settings.piper_binary}")
-        voice_path = self.settings.piper_voice_for(language)
+        voice_path = self.settings.piper_voice_for(language, voice_variant)
         if not voice_path:
+            variant_detail = f" and variant '{voice_variant}'" if voice_variant else ""
             raise ToolUnavailable(
-                f"No Piper voice configured for language '{language}' "
-                "(set PIPER_VOICE_PATH or PIPER_VOICE_PATH_<LANG>)"
+                f"No Piper voice configured for language '{language}'{variant_detail} "
+                "(set PIPER_VOICE_PATH, PIPER_VOICE_PATH_<LANG>, or PIPER_VOICE_PATH_<LANG>_<VARIANT>)"
             )
         if not Path(voice_path).expanduser().exists():
             raise ToolUnavailable(f"Piper voice not found: {voice_path}")

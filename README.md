@@ -32,6 +32,14 @@ uv sync --extra dev
 App-specific settings use the `VESSIA_*` prefix. Rename any older local `.env`
 variables to match before running the app.
 
+On macOS, Vessia can also read your open Google Chrome tabs when you ask about
+them. The first tab request may trigger a local Automation permission prompt for
+Terminal or Python.
+
+To let Vessia summarize the visible contents of a Chrome tab, including visible
+WhatsApp messages on screen, enable Chrome's menu item View > Developer > Allow
+JavaScript from Apple Events.
+
 Install frontend dependencies:
 
 ```bash
@@ -76,6 +84,16 @@ curl -L -o ~/models/piper/en_GB-alan-medium/en_GB-alan-medium.onnx.json \
 ```
 
 Browse [`rhasspy/piper-voices`](https://huggingface.co/rhasspy/piper-voices) for other voices (e.g. `en_US-amy-medium`, `en_US-lessac-medium`, `en_GB-jenny_dioco-medium`). Each voice ships as an `.onnx` plus a matching `.onnx.json`.
+
+If you want the English voice chooser in the UI, configure three English voices:
+
+```env
+PIPER_VOICE_PATH_EN=/Users/YOUR_MAC_USERNAME/models/piper/en_GB-alan-medium/en_GB-alan-medium.onnx
+PIPER_VOICE_PATH_EN_JENNY=/Users/YOUR_MAC_USERNAME/models/piper/en_GB-jenny_dioco-medium/en_GB-jenny_dioco-medium.onnx
+PIPER_VOICE_PATH_EN_AMY=/Users/YOUR_MAC_USERNAME/models/piper/en_US-amy-medium/en_US-amy-medium.onnx
+```
+
+When English is selected, the UI exposes `Alan`, `Jenny`, and `Amy` so you can compare the current male voice against two female options.
 
 Then add these lines to `.env` (replace `YOUR_MAC_USERNAME` with your username, or run the snippet below to append them with `$HOME` resolved):
 

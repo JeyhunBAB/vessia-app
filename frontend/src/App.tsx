@@ -31,6 +31,7 @@ type Health = {
   };
   tools?: Record<string, boolean>;
   voice?: Partial<VoiceControls>;
+  voice_options?: Record<string, VoiceOption[]>;
   connectors?: {
     trello_configured: boolean;
     miro_configured: boolean;
@@ -59,6 +60,13 @@ type VoiceControls = {
   expressiveness: number;
   intonation: number;
   pause: number;
+};
+
+type VoiceOption = {
+  id: string;
+  label: string;
+  description: string;
+  available: boolean;
 };
 
 const DEFAULT_VOICE_CONTROLS: VoiceControls = {
@@ -235,6 +243,8 @@ function AvatarStage({ amplitude, speaking }: { amplitude: number; speaking: boo
 
 export default function App() {
   const [language, setLanguage] = useState("fr");
+  const [frenchTutorMode, setFrenchTutorMode] = useState(true);
+  const [voiceVariant, setVoiceVariant] = useState("alan");
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
@@ -257,6 +267,7 @@ export default function App() {
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const animationRef = useRef<number | null>(null);
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
 
   const conversationActiveRef = useRef(false);
   const micStreamRef = useRef<MediaStream | null>(null);
@@ -264,10 +275,13 @@ export default function App() {
   const activeRecorderRef = useRef<MediaRecorder | null>(null);
   const messagesRef = useRef<Message[]>([]);
   const languageRef = useRef(language);
+  const frenchTutorModeRef = useRef(frenchTutorMode);
+  const voiceVariantRef = useRef(voiceVariant);
   const voiceControlsRef = useRef(voiceControls);
   const voiceControlsEditedRef = useRef(false);
 
   const latestHistory = useMemo(() => messages.slice(-8), [messages]);
+  const englishVoiceOptions = health.voice_options?.en ?? [];
   const activeVoicePreset = voicePresetDefs.find((preset) =>
     voiceControlsMatch(preset.values, voiceControls)
   )?.name;
@@ -283,8 +297,25 @@ export default function App() {
   }, [language]);
 
   useEffect(() => {
+    frenchTutorModeRef.current = frenchTutorMode;
+  }, [frenchTutorMode]);
+
+  useEffect(() => {
+    voiceVariantRef.current = voiceVariant;
+  }, [voiceVariant]);
+
+  useEffect(() => {
     voiceControlsRef.current = voiceControls;
   }, [voiceControls]);
+
+  useEffect(() => {
+    if (language !== "en") return;
+    const availableOptions = englishVoiceOptions.filter((option) => option.available);
+    if (availableOptions.length === 0) return;
+    if (!availableOptions.some((option) => option.id === voiceVariant)) {
+      setVoiceVariant(availableOptions[0].id);
+    }
+  }, [englishVoiceOptions, language, voiceVariant]);
 
   useEffect(() => {
     void refreshHealth();
@@ -325,6 +356,12 @@ export default function App() {
       cancelled = true;
     };
   }, [showTranslation, messages]);
+
+  useEffect(() => {
+    const transcript = transcriptRef.current;
+    if (!transcript) return;
+    transcript.scrollTop = transcript.scrollHeight;
+  }, [messages, showTranslation]);
 
   async function translateText(text: string): Promise<string | null> {
     try {
@@ -373,6 +410,10 @@ export default function App() {
   function applyVoicePreset(values: VoiceControls) {
     voiceControlsEditedRef.current = true;
     setVoiceControls(values);
+  }
+
+  function selectVoiceVariant(nextVariant: string) {
+    setVoiceVariant(nextVariant);
   }
 
   async function startConversation() {
@@ -589,6 +630,12 @@ export default function App() {
     const form = new FormData();
     form.append("audio", blob, "voice.webm");
     form.append("language", languageRef.current);
+    if (languageRef.current === "fr") {
+      form.append("french_tutor_mode", String(frenchTutorModeRef.current));
+    }
+    if (languageRef.current === "en") {
+      form.append("voice_variant", voiceVariantRef.current);
+    }
     form.append("history_json", JSON.stringify(messagesRef.current.slice(-8)));
     form.append("voice_speed", String(voiceControlsRef.current.speed));
     form.append("voice_expressiveness", String(voiceControlsRef.current.expressiveness));
@@ -656,6 +703,8 @@ export default function App() {
         body: JSON.stringify({
           message,
           language,
+          french_tutor_mode: language === "fr" ? frenchTutorMode : null,
+          voice_variant: language === "en" ? voiceVariantRef.current : null,
           history: latestHistory,
           voice_speed: voiceControlsRef.current.speed,
           voice_expressiveness: voiceControlsRef.current.expressiveness,
@@ -841,6 +890,16 @@ export default function App() {
                 </option>
               ))}
             </select>
+            {language === "fr" && (
+              <button
+                className={`icon-button ${frenchTutorMode ? "primary" : "ghost"}`}
+                onClick={() => setFrenchTutorMode((value) => !value)}
+                title={frenchTutorMode ? "French tutor mode on" : "French tutor mode off"}
+                aria-pressed={frenchTutorMode}
+              >
+                <span>Tutor FR</span>
+              </button>
+            )}
             <button
               className={isRecording ? "danger icon-button" : "primary icon-button"}
               onClick={isRecording ? stopConversation : startConversation}
@@ -900,6 +959,29 @@ export default function App() {
                 ))}
               </div>
             </div>
+            {language === "en" && englishVoiceOptions.length > 0 && (
+              <div className="voice-variant-panel" aria-label="English voice choices">
+                <div className="voice-tuning-title">
+                  <Volume2 size={18} />
+                  <span>English voice</span>
+                </div>
+                <div className="voice-variant-grid">
+                  {englishVoiceOptions.map((option) => (
+                    <button
+                      type="button"
+                      className={`voice-variant-card${voiceVariant === option.id ? " selected" : ""}`}
+                      aria-pressed={voiceVariant === option.id}
+                      disabled={!option.available}
+                      onClick={() => selectVoiceVariant(option.id)}
+                      key={option.id}
+                    >
+                      <span className="voice-variant-name">{option.label}</span>
+                      <span className="voice-variant-note">{option.description}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="voice-slider-grid">
               {voiceControlDefs.map((item) => (
                 <label className="voice-slider" key={item.key}>
@@ -931,7 +1013,7 @@ export default function App() {
         </section>
 
         <section className="conversation">
-          <div className="transcript" aria-live="polite">
+          <div ref={transcriptRef} className="transcript" aria-live="polite">
             {messages.length === 0 ? (
               <div className="empty-state">
                 <Volume2 size={24} />

@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from vessia_app.adapters.browser_tabs import ChromeTabsClient
 from vessia_app.adapters.miro import MiroClient
 from vessia_app.adapters.ollama import OllamaClient
 from vessia_app.adapters.stt import ToolUnavailable, WhisperCppTranscriber
@@ -31,6 +32,8 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     language: str | None = None
+    french_tutor_mode: bool | None = None
+    voice_variant: str | None = None
     history: list[ChatMessage] = Field(default_factory=list)
     voice_speed: float | None = None
     voice_expressiveness: float | None = None
@@ -91,7 +94,8 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     trello = TrelloClient(settings)
     miro = MiroClient(settings)
     web_search = WebSearchClient(settings)
-    assistant = VessiaAssistant(settings, ollama, trello, miro, web_search)
+    chrome_tabs = ChromeTabsClient(settings)
+    assistant = VessiaAssistant(settings, ollama, trello, miro, web_search, chrome_tabs)
     pipeline = VoicePipeline(
         transcriber=WhisperCppTranscriber(settings),
         assistant=assistant,
@@ -102,6 +106,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     app.state.ollama = ollama
     app.state.trello = trello
     app.state.miro = miro
+    app.state.chrome_tabs = chrome_tabs
     app.state.assistant = assistant
     app.state.pipeline = pipeline
 
@@ -130,15 +135,56 @@ def build_app(settings: Settings | None = None) -> FastAPI:
                 "whisper_cpp": bool(shutil.which(settings.whisper_cpp_binary)),
                 "whisper_model_configured": bool(settings.whisper_model_path),
                 "piper": bool(shutil.which(settings.piper_binary)),
-                "piper_voice_configured": bool(settings.piper_voice_path),
+                "piper_voice_configured": bool(
+                    settings.piper_voice_path
+                    or any(option["available"] for option in settings.piper_voice_options("en"))
+                ),
+                "chrome_tabs": chrome_tabs.is_supported,
                 "web_search": settings.web_search_enabled,
             },
             "voice": _voice_defaults(settings),
+            "voice_options": {
+                "en": settings.piper_voice_options("en"),
+            },
             "connectors": {
                 "trello_configured": trello.is_configured,
                 "miro_configured": miro.is_configured,
             },
         }
+
+    @app.get("/api/browser/tabs")
+    async def browser_tabs(limit: int = 10) -> list[dict]:
+        try:
+            tabs = await chrome_tabs.tabs(limit=max(1, min(limit, 20)))
+            return [
+                {
+                    "window_index": tab.window_index,
+                    "tab_index": tab.tab_index,
+                    "active": tab.active,
+                    "title": tab.title,
+                    "url": tab.url,
+                }
+                for tab in tabs
+            ]
+        except Exception as exc:  # noqa: BLE001 - converted to API error
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.get("/api/browser/page")
+    async def browser_page(query: str | None = None) -> dict:
+        try:
+            snapshot = await chrome_tabs.page_snapshot(query=query.strip() or None if query else None)
+            return {
+                "window_index": snapshot.window_index,
+                "tab_index": snapshot.tab_index,
+                "title": snapshot.title,
+                "url": snapshot.url,
+                "kind": snapshot.kind,
+                "chat_title": snapshot.chat_title,
+                "message_count": snapshot.message_count,
+                "text": snapshot.text,
+            }
+        except Exception as exc:  # noqa: BLE001 - converted to API error
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @app.post("/api/chat", response_model=ChatResponse)
     async def chat(request: ChatRequest) -> ChatResponse:
@@ -146,11 +192,13 @@ def build_app(settings: Settings | None = None) -> FastAPI:
             turn = await assistant.respond(
                 request.message,
                 language=request.language,
+                french_tutor_mode=request.french_tutor_mode,
                 history=[item.model_dump() for item in request.history],
             )
             speech = await pipeline.synthesizer.synthesize(
                 turn.reply,
                 language=request.language,
+                voice_variant=request.voice_variant,
                 tuning=_voice_tuning_from_controls(
                     speed=request.voice_speed,
                     expressiveness=request.voice_expressiveness,
@@ -172,6 +220,8 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     async def voice(
         audio: UploadFile = File(...),
         language: str = Form(default=settings.default_language),
+        french_tutor_mode: bool | None = Form(default=None),
+        voice_variant: str | None = Form(default=None),
         history_json: str = Form(default="[]"),
         voice_speed: float | None = Form(default=None),
         voice_expressiveness: float | None = Form(default=None),
@@ -190,6 +240,8 @@ def build_app(settings: Settings | None = None) -> FastAPI:
             turn = await pipeline.run(
                 upload_path,
                 language=language,
+                french_tutor_mode=french_tutor_mode,
+                voice_variant=voice_variant,
                 history=history,
                 voice_tuning=voice_tuning,
             )
