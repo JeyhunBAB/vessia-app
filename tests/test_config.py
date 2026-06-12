@@ -73,3 +73,14 @@ def test_settings_resolves_english_voice_variants(monkeypatch, tmp_path):
             "available": True,
         },
     ]
+
+
+def test_settings_resolves_russian_voice_override(monkeypatch, tmp_path):
+    voice = tmp_path / "ru_RU-irina-medium.onnx"
+    voice.touch()
+
+    monkeypatch.setenv("PIPER_VOICE_PATH_RU", str(voice))
+
+    settings = Settings()
+
+    assert settings.piper_voice_for("ru") == str(voice)

@@ -50,6 +50,7 @@ type ApiChatResponse = {
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const languages = [
   { value: "fr", label: "French" },
+  { value: "ru", label: "Russian" },
   { value: "en", label: "English" },
   { value: "az", label: "Azerbaijani" },
   { value: "tr", label: "Turkish" }

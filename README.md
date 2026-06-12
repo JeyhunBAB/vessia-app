@@ -59,6 +59,9 @@ curl -L -o ~/models/whisper/ggml-base.bin \
 ```
 
 Homebrew has a `whisper-cpp` formula, and it requires GGML model files separately.
+The `ggml-base.bin` model is multilingual and works for French, Russian, English,
+and the other selectable languages. Do not use an `.en` Whisper model if you want
+non-English transcription.
 
 #### 2) Piper
 
@@ -85,6 +88,16 @@ curl -L -o ~/models/piper/en_GB-alan-medium/en_GB-alan-medium.onnx.json \
 
 Browse [`rhasspy/piper-voices`](https://huggingface.co/rhasspy/piper-voices) for other voices (e.g. `en_US-amy-medium`, `en_US-lessac-medium`, `en_GB-jenny_dioco-medium`). Each voice ships as an `.onnx` plus a matching `.onnx.json`.
 
+For Russian, grab a Russian voice:
+
+```bash
+mkdir -p ~/models/piper/ru_RU-irina-medium
+curl -L -o ~/models/piper/ru_RU-irina-medium/ru_RU-irina-medium.onnx \
+  https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx
+curl -L -o ~/models/piper/ru_RU-irina-medium/ru_RU-irina-medium.onnx.json \
+  https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx.json
+```
+
 If you want the English voice chooser in the UI, configure three English voices:
 
 ```env
@@ -102,6 +115,7 @@ WHISPER_MODEL_PATH=/Users/YOUR_MAC_USERNAME/models/whisper/ggml-base.bin
 PIPER_VOICE_PATH=/Users/YOUR_MAC_USERNAME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
 PIPER_VOICE_PATH_FR=/Users/YOUR_MAC_USERNAME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
 PIPER_VOICE_PATH_EN=/Users/YOUR_MAC_USERNAME/models/piper/en_GB-alan-medium/en_GB-alan-medium.onnx
+PIPER_VOICE_PATH_RU=/Users/YOUR_MAC_USERNAME/models/piper/ru_RU-irina-medium/ru_RU-irina-medium.onnx
 ```
 
 `PIPER_VOICE_PATH` is the fallback. `PIPER_VOICE_PATH_<LANG>` (e.g. `PIPER_VOICE_PATH_EN`, `PIPER_VOICE_PATH_FR`) overrides it when the request matches that language code, so the right phonemes are used.
@@ -112,6 +126,7 @@ WHISPER_MODEL_PATH=$HOME/models/whisper/ggml-base.bin
 PIPER_VOICE_PATH=$HOME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
 PIPER_VOICE_PATH_FR=$HOME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx
 PIPER_VOICE_PATH_EN=$HOME/models/piper/en_GB-alan-medium/en_GB-alan-medium.onnx
+PIPER_VOICE_PATH_RU=$HOME/models/piper/ru_RU-irina-medium/ru_RU-irina-medium.onnx
 EOF
 ```
 
@@ -121,6 +136,8 @@ Verify:
 ls -lh "$HOME/models/whisper/ggml-base.bin"
 ls -lh "$HOME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx"
 ls -lh "$HOME/models/piper/fr_FR-siwis-medium/fr_FR-siwis-medium.onnx.json"
+ls -lh "$HOME/models/piper/ru_RU-irina-medium/ru_RU-irina-medium.onnx"
+ls -lh "$HOME/models/piper/ru_RU-irina-medium/ru_RU-irina-medium.onnx.json"
 which whisper-cli || which whisper-cpp
 which piper
 ```

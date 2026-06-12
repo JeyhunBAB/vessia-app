@@ -78,5 +78,9 @@ def test_sanitize_spoken_text_keeps_non_cjk_text_for_supported_language():
     assert sanitize_spoken_text("Ça va très bien.", "fr") == "Ça va très bien."
 
 
+def test_sanitize_spoken_text_keeps_russian_for_supported_language():
+    assert sanitize_spoken_text("Привет, как дела?", "ru") == "Привет, как дела?"
+
+
 def test_sanitize_spoken_text_leaves_unknown_language_unchanged():
     assert sanitize_spoken_text("你好", "zh") == "你好"

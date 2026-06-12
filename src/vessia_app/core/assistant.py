@@ -16,6 +16,7 @@ from vessia_app.config import Settings
 LANGUAGE_NAMES = {
     "en": "English",
     "fr": "French",
+    "ru": "Russian",
     "az": "Azerbaijani",
     "tr": "Turkish",
     "es": "Spanish",
