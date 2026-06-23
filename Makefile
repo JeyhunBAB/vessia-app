@@ -1,4 +1,4 @@
-.PHONY: setup api appi kill-api frontend frontend-install frontend-build doctor doctor-strict test help
+.PHONY: setup api appi kill-api frontend frontend-install frontend-build macos-app doctor doctor-strict test help
 
 setup: ## Install Python dependencies
 	uv sync --extra dev
@@ -26,6 +26,9 @@ frontend: ## Run the Vite frontend
 
 frontend-build: ## Build the frontend
 	cd frontend && npm run build
+
+macos-app: ## Install macOS launcher apps into ~/Applications
+	scripts/install_macos_apps.sh
 
 doctor: ## Check local services and optional connectors
 	.venv/bin/python scripts/doctor.py

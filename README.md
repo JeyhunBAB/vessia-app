@@ -183,6 +183,23 @@ Open:
 http://127.0.0.1:5173
 ```
 
+## macOS Launcher
+
+To open Vessia like a normal app, install the launcher apps:
+
+```bash
+make macos-app
+```
+
+This creates native macOS `Vessia.app` and `Quit Vessia.app` launchers in
+`~/Applications`. Opening `Vessia` starts Ollama when available, starts the
+FastAPI backend and Vite frontend in the background, then opens
+`http://127.0.0.1:5173`. The launcher stays alive as a small background
+controller while the local services are running. Opening `Quit Vessia` stops the
+services and the controller.
+
+Launcher logs are written to `data/logs/`.
+
 ## Checks
 
 ```bash
